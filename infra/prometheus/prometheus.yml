@@ -1,0 +1,54 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # Monitored application
+  - job_name: demo-app
+    scrape_interval: 5s
+    static_configs:
+      - targets: ["demo-app:8000"]
+        labels: { service: demo-app }
+
+  # The platform itself: OnCall Agent also monitors its own microservices
+  - job_name: oncall-http
+    static_configs:
+      - targets: ["ingestion:8000"]
+        labels: { service: ingestion }
+      - targets: ["gateway:8000"]
+        labels: { service: gateway }
+      - targets: ["llm-gateway:8000"]
+        labels: { service: llm-gateway }
+      - targets: ["tool-gateway:8000"]
+        labels: { service: tool-gateway }
+      - targets: ["knowledge:8000"]
+        labels: { service: knowledge }
+
+  - job_name: oncall-workers
+    static_configs:
+      - targets: ["orchestrator:9100"]
+        labels: { service: orchestrator }
+      - targets: ["notifier:9100"]
+        labels: { service: notifier }
+      - targets: ["agent-triage:9100"]
+        labels: { service: agent-triage }
+      - targets: ["agent-log-analysis:9100"]
+        labels: { service: agent-log-analysis }
+      - targets: ["agent-metric-analysis:9100"]
+        labels: { service: agent-metric-analysis }
+      - targets: ["agent-deploy-analysis:9100"]
+        labels: { service: agent-deploy-analysis }
+      - targets: ["agent-root-cause:9100"]
+        labels: { service: agent-root-cause }
+      - targets: ["agent-remediation:9100"]
+        labels: { service: agent-remediation }
+      - targets: ["agent-postmortem:9100"]
+        labels: { service: agent-postmortem }

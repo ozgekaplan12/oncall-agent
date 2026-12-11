@@ -1,0 +1,42 @@
+groups:
+  - name: applications
+    rules:
+      - alert: HighErrorRate
+        expr: |
+          sum by (service) (rate(http_requests_total{status=~"5.."}[1m]))
+            / sum by (service) (rate(http_requests_total[1m])) > 0.05
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} error rate is high ({{ $value | humanizePercentage }})"
+          description: "5xx ratio above the 5% threshold over the last minute."
+
+      - alert: HighLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum by (service, le) (rate(http_request_duration_seconds_bucket[1m]))) > 0.5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} p95 latency is high ({{ $value | humanizeDuration }})"
+
+  # OnCall Agent's own services
+  - name: oncall-self
+    rules:
+      - alert: OnCallServiceDown
+        expr: up{job=~"oncall-.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "OnCall Agent service unreachable: {{ $labels.service }}"
+
+      - alert: OnCallAgentFailures
+        expr: sum by (service, agent) (rate(oncall_agent_tasks_total{ok="False"}[5m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.agent }} agent is failing"

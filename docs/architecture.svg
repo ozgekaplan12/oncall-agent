@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+  <style>
+    .bg { fill: #ffffff; }
+    .box { fill: #f4f6fb; stroke: #c5cbe0; stroke-width: 1.2; }
+    .bus { fill: #ede9fe; stroke: #8b5cf6; stroke-width: 1.4; }
+    .agent { fill: #ecfeff; stroke: #06b6d4; stroke-width: 1.2; }
+    .ext { fill: #fff7ed; stroke: #f59e0b; stroke-width: 1.2; }
+    .t { fill: #111827; }
+    .s { fill: #6b7280; font-size: 11px; }
+    .h { fill: #111827; font-weight: 700; font-size: 15px; }
+    .a { stroke: #64748b; stroke-width: 1.4; fill: none; marker-end: url(#ar); }
+    .ad { stroke: #64748b; stroke-width: 1.4; fill: none; stroke-dasharray: 4 3; marker-end: url(#ar); }
+    #ar path { fill: #64748b; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0f1117; }
+      .box { fill: #1a1d27; stroke: #343a4f; }
+      .bus { fill: #2a1f4a; stroke: #a78bfa; }
+      .agent { fill: #0e2a33; stroke: #22d3ee; }
+      .ext { fill: #33240e; stroke: #fbbf24; }
+      .t, .h { fill: #e5e7eb; }
+      .s { fill: #9ca3af; }
+      .a, .ad { stroke: #94a3b8; }
+      #ar path { fill: #94a3b8; }
+    }
+  </style>
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <rect class="bg" width="960" height="560" rx="14"/>
+  <text class="h" x="24" y="34">OnCall Agent – architecture</text>
+
+  <!-- inputs -->
+  <rect class="ext" x="24" y="64" width="170" height="44" rx="8"/><text class="t" x="109" y="91" text-anchor="middle">Alertmanager</text>
+  <rect class="box" x="234" y="64" width="150" height="44" rx="8"/><text class="t" x="309" y="85" text-anchor="middle">Ingestion</text><text class="s" x="309" y="100" text-anchor="middle">webhooks → alerts.*</text>
+  <rect class="ext" x="24" y="128" width="170" height="44" rx="8"/><text class="t" x="109" y="155" text-anchor="middle">Web UI (approval)</text>
+  <rect class="box" x="234" y="128" width="150" height="44" rx="8"/><text class="t" x="309" y="149" text-anchor="middle">API gateway</text><text class="s" x="309" y="164" text-anchor="middle">REST + WebSocket</text>
+  <path class="a" d="M194 86 H232"/>
+  <path class="a" d="M194 146 H232"/><path class="a" d="M232 156 H196"/>
+
+  <!-- bus -->
+  <rect class="bus" x="234" y="214" width="420" height="58" rx="10"/>
+  <text class="t" x="444" y="238" text-anchor="middle" font-weight="700">NATS event bus</text>
+  <text class="s" x="444" y="256" text-anchor="middle">alerts.* · incident.* · agent.task.* · agent.result</text>
+  <path class="a" d="M309 108 V212"/><path class="a" d="M330 172 V212"/>
+
+  <!-- orchestrator + outputs -->
+  <rect class="box" x="704" y="214" width="170" height="58" rx="10"/>
+  <text class="t" x="789" y="238" text-anchor="middle" font-weight="700">Orchestrator</text>
+  <text class="s" x="789" y="256" text-anchor="middle">incident state machine</text>
+  <path class="a" d="M654 236 H702"/><path class="a" d="M702 252 H656"/>
+  <rect class="box" x="704" y="96" width="170" height="44" rx="8"/><text class="t" x="789" y="117" text-anchor="middle">Notifier</text><text class="s" x="789" y="132" text-anchor="middle">Slack · Telegram</text>
+  <rect class="box" x="704" y="330" width="170" height="44" rx="8"/><text class="t" x="789" y="351" text-anchor="middle">Postgres</text><text class="s" x="789" y="366" text-anchor="middle">incident DB</text>
+  <path class="a" d="M789 212 V142"/><path class="a" d="M789 274 V328"/>
+
+  <!-- agents -->
+  <text class="s" x="444" y="306" text-anchor="middle">tasks / results (queue groups scale horizontally)</text>
+  <path class="a" d="M444 274 V318"/>
+  <g>
+    <rect class="agent" x="24"  y="322" width="118" height="38" rx="8"/><text class="t" x="83"  y="346" text-anchor="middle">Triage</text>
+    <rect class="agent" x="150" y="322" width="118" height="38" rx="8"/><text class="t" x="209" y="346" text-anchor="middle">Log analysis</text>
+    <rect class="agent" x="276" y="322" width="118" height="38" rx="8"/><text class="t" x="335" y="346" text-anchor="middle">Metric analysis</text>
+    <rect class="agent" x="402" y="322" width="118" height="38" rx="8"/><text class="t" x="461" y="346" text-anchor="middle">Deploy analysis</text>
+    <rect class="agent" x="528" y="322" width="118" height="38" rx="8"/><text class="t" x="587" y="346" text-anchor="middle">Root cause</text>
+    <rect class="agent" x="150" y="368" width="118" height="38" rx="8"/><text class="t" x="209" y="392" text-anchor="middle">Remediation</text>
+    <rect class="agent" x="276" y="368" width="118" height="38" rx="8"/><text class="t" x="335" y="392" text-anchor="middle">Postmortem</text>
+  </g>
+
+  <!-- services -->
+  <path class="ad" d="M335 408 V448"/>
+  <text class="s" x="345" y="434">sync HTTP</text>
+  <rect class="box" x="24"  y="452" width="270" height="64" rx="10"/>
+  <text class="t" x="159" y="477" text-anchor="middle" font-weight="700">LLM gateway (Claude)</text>
+  <text class="s" x="159" y="496" text-anchor="middle">daily token budget · Redis cache · heuristic fallback</text>
+  <rect class="box" x="314" y="452" width="270" height="64" rx="10"/>
+  <text class="t" x="449" y="477" text-anchor="middle" font-weight="700">Tool gateway</text>
+  <text class="s" x="449" y="496" text-anchor="middle">Prometheus · Loki · GitHub deploys · K8s</text>
+  <rect class="box" x="604" y="452" width="270" height="64" rx="10"/>
+  <text class="t" x="739" y="477" text-anchor="middle" font-weight="700">Knowledge service</text>
+  <text class="s" x="739" y="496" text-anchor="middle">runbook search</text>
+</svg>

@@ -1,0 +1,12 @@
+route:
+  receiver: oncall
+  group_by: [alertname, service]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+
+receivers:
+  - name: oncall
+    webhook_configs:
+      - url: http://ingestion:8000/webhooks/alertmanager
+        send_resolved: true

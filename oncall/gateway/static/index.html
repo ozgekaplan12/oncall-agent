@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OnCall Agent</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #fff; --line: #e4e3df; --text: #1f1f1d; --muted: #6b6a66;
+    --accent: #5b4fd6; --ok: #1f8a5b; --warn: #b7791f; --bad: #c2410c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0; }
+  header .spacer { flex: 1; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .pill.on { color: var(--ok); border-color: var(--ok); }
+  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--bad); }
+  main { display: grid; grid-template-columns: 360px 1fr; height: calc(100vh - 53px); }
+  #list { border-right: 1px solid var(--line); overflow-y: auto; background: var(--panel); }
+  .item { padding: 10px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .item:hover, .item.sel { background: #f0eefc; }
+  .item .t { font-weight: 600; }
+  .item .m { color: var(--muted); font-size: 12px; }
+  #detail { overflow-y: auto; padding: 20px 28px; }
+  .status { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: #eceaf9; color: var(--accent); }
+  .status.awaiting_approval { background: #fdf3e1; color: var(--warn); }
+  .status.closed, .status.suppressed { background: #e5f4ec; color: var(--ok); }
+  .status.escalated { background: #fdebe3; color: var(--bad); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin: 12px 0; }
+  .card h3 { margin: 0 0 8px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  .card h3 .m { font-weight: 400; color: var(--muted); font-size: 12px; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #fafaf8; border: 1px solid var(--line); border-radius: 6px; padding: 10px; font-size: 12px; margin: 0; max-height: 360px; overflow: auto; }
+  .actions { display: flex; gap: 8px; margin: 12px 0; }
+  .empty { color: var(--muted); padding: 40px; text-align: center; }
+  ul { margin: 4px 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>OnCall Agent</h1>
+  <span id="llm" class="pill">LLM: ?</span>
+  <span id="ws" class="pill">live: connecting</span>
+  <span class="spacer"></span>
+  <button onclick="post('/api/test-alert')">Test alert</button>
+  <button onclick="post('/api/demo/deploy?version=1.4.0')">Demo: bad deploy</button>
+  <button onclick="post('/api/demo/latency?ms=900')">Demo: latency</button>
+  <button onclick="post('/api/demo/reset')">Demo: reset</button>
+</header>
+<main>
+  <div id="list"></div>
+  <div id="detail"><div class="empty">Select an incident</div></div>
+</main>
+<script>
+const AGENTS = ["triage", "log_analysis", "metric_analysis", "deploy_analysis", "root_cause", "remediation", "postmortem"];
+const LABELS = { triage: "Triage", log_analysis: "Log analysis", metric_analysis: "Metric analysis",
+  deploy_analysis: "Deploy analysis", root_cause: "Root cause", remediation: "Remediation", postmortem: "Postmortem" };
+let selected = (location.hash.match(/incidents\/(.+)$/) || [])[1] || null;
+
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = d => d ? new Date(d).toLocaleString("en-GB") : "";
+
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  if (!r.ok) alert((await r.json()).detail || r.statusText);
+  return r;
+}
+
+async function loadList() {
+  const items = await (await fetch("/api/incidents")).json();
+  document.getElementById("list").innerHTML = items.length ? items.map(i => `
+    <div class="item ${i.id === selected ? "sel" : ""}" onclick="select('${i.id}')">
+      <div class="t">${esc(i.title)}</div>
+      <div class="m"><span class="status ${i.status}">${i.status}</span> · ${esc(i.service)} · ${esc(i.severity)} · ${fmt(i.created_at)}${i.alert_count > 1 ? ` · ${i.alert_count} alerts` : ""}</div>
+    </div>`).join("") : '<div class="empty">No incidents yet</div>';
+}
+
+function select(id) { selected = id; location.hash = `#/incidents/${id}`; loadList(); loadDetail(); }
+
+function renderFinding(name, f) {
+  const o = f.output || {};
+  let body = "";
+  if (name === "postmortem" && o.markdown) body = `<pre>${esc(o.markdown)}</pre>`;
+  else if (name === "root_cause" && o.hypotheses) body = `<ul>${o.hypotheses.map(h =>
+    `<li><b>${esc(h.hypothesis)}</b> (confidence: ${esc(h.confidence)})<ul>${(h.evidence || []).map(e => `<li>${esc(e)}</li>`).join("")}</ul></li>`).join("")}</ul>`;
+  else if (name === "remediation" && o.actions) body = `<ul>${o.actions.map(a =>
+    `<li><b>${esc(a.title)}</b> — risk: ${esc(a.risk)}<br><code>${esc(a.command)}</code></li>`).join("")}</ul><p>${esc(o.rationale)}</p>`;
+  else if (o.summary && typeof o.summary === "string") body = `<p>${esc(o.summary)}</p>`;
+  if (f.error) body = `<p style="color:var(--bad)">${esc(f.error)}</p>` + body;
+  return `<div class="card"><h3>${LABELS[name]} <span class="m">${f.ok ? "✓" : "✗"} · ${f.llm_used ? "LLM" : "heuristic"} · ${f.duration_ms} ms</span></h3>
+    ${body}<details><summary class="m">Raw output</summary><pre>${esc(JSON.stringify(o, null, 2))}</pre></details></div>`;
+}
+
+async function loadDetail() {
+  if (!selected) return;
+  const r = await fetch(`/api/incidents/${selected}`);
+  if (!r.ok) return;
+  const i = await r.json();
+  const pending = (i.pending || []).map(a => LABELS[a]).join(", ");
+  document.getElementById("detail").innerHTML = `
+    <h2 style="margin:0 0 6px">${esc(i.title)}</h2>
+    <div><span class="status ${i.status}">${i.status}</span> · ${esc(i.service)} · ${esc(i.severity)} · ${fmt(i.created_at)}</div>
+    ${pending ? `<p class="m">Agents running: ${esc(pending)}…</p>` : ""}
+    ${i.status === "awaiting_approval" ? `<div class="actions">
+      <button class="primary" onclick="decide('approve')">Approve proposal</button>
+      <button class="danger" onclick="decide('reject')">Reject / escalate</button></div>` : ""}
+    ${i.approval ? `<p>Decision: <b>${i.approval.approved ? "approved" : "rejected"}</b> (${esc(i.approval.by)}) ${esc(i.approval.comment)}</p>` : ""}
+    ${AGENTS.filter(a => i.findings[a]).map(a => renderFinding(a, i.findings[a])).join("")}
+    <div class="card"><h3>Incident timeline</h3><pre>${esc(i.events.map(e => `${fmt(e.created_at)}  ${e.kind}  ${
+      e.kind === "status.changed" ? `${e.payload.from} → ${e.payload.to}` : e.kind === "agent.result" ? e.payload.agent : ""}`).join("\n"))}</pre></div>`;
+}
+
+async function decide(kind) {
+  const comment = prompt(kind === "approve" ? "Approval note (optional)" : "Reason for rejection") ?? "";
+  await post(`/api/incidents/${selected}/${kind}`, { by: "web", comment });
+}
+
+async function loadLlm() {
+  const s = await (await fetch("/api/llm/status")).json();
+  const el = document.getElementById("llm");
+  el.textContent = s.enabled ? `LLM: ${s.model}` : "LLM: off (heuristic mode)";
+  el.classList.toggle("on", !!s.enabled);
+}
+
+function connect() {
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  const el = document.getElementById("ws");
+  ws.onopen = () => { el.textContent = "live"; el.classList.add("on"); };
+  ws.onclose = () => { el.textContent = "live: disconnected"; el.classList.remove("on"); setTimeout(connect, 2000); };
+  ws.onmessage = ev => {
+    const { data } = JSON.parse(ev.data);
+    loadList();
+    if (data.id === selected) loadDetail();
+  };
+}
+
+loadList(); loadDetail(); loadLlm(); connect();
+</script>
+</body>
+</html>

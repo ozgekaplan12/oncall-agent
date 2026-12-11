@@ -1,0 +1,10 @@
+fastapi>=0.115
+uvicorn[standard]>=0.32
+pydantic==2.*
+pydantic-settings==2.*
+nats-py==2.*
+asyncpg>=0.30
+redis>=5
+httpx==0.28.*
+prometheus-client>=0.21
+anthropic>=1.0

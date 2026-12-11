@@ -1,0 +1,149 @@
+name: oncall
+
+x-app: &app
+  build: .
+  image: oncall:dev
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment: &env
+    NATS_URL: nats://nats:4222
+    DATABASE_URL: postgresql://oncall:oncall@postgres:5432/oncall
+    REDIS_URL: redis://redis:6379/0
+    LLM_GATEWAY_URL: http://llm-gateway:8000
+    TOOL_GATEWAY_URL: http://tool-gateway:8000
+    KNOWLEDGE_URL: http://knowledge:8000
+    DEMO_APP_URL: http://demo-app:8000
+    PROMETHEUS_URL: http://prometheus:9090
+    LOKI_URL: http://loki:3100
+  depends_on:
+    nats: { condition: service_started }
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+x-agent: &agent
+  <<: *app
+  depends_on:
+    nats: { condition: service_started }
+
+services:
+  # ------------------------------------------------------------ infrastructure
+  nats:
+    image: nats:2.10-alpine
+    command: ["-m", "8222"]
+    ports: ["4222:4222", "8222:8222"]
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: oncall
+      POSTGRES_PASSWORD: oncall
+      POSTGRES_DB: oncall
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oncall"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes: ["./infra/prometheus:/etc/prometheus:ro"]
+    ports: ["9090:9090"]
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    volumes: ["./infra/alertmanager:/etc/alertmanager:ro"]
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
+    ports: ["9093:9093"]
+
+  loki:
+    image: grafana/loki:3.3.2
+    ports: ["3100:3100"]
+
+  # ------------------------------------------------------------ inputs / outputs
+  ingestion:
+    <<: *app
+    command: uvicorn oncall.ingestion.main:app --host 0.0.0.0 --port 8000
+    ports: ["8081:8000"]
+
+  gateway:
+    <<: *app
+    command: uvicorn oncall.gateway.main:app --host 0.0.0.0 --port 8000
+    ports: ["8080:8000"]
+
+  notifier:
+    <<: *app
+    command: python -m oncall.notifier.main
+
+  # ------------------------------------------------------------ core
+  orchestrator:
+    <<: *app
+    command: python -m oncall.orchestrator.main
+
+  # ------------------------------------------------------------ platform services
+  llm-gateway:
+    <<: *app
+    command: uvicorn oncall.llm_gateway.main:app --host 0.0.0.0 --port 8000
+    ports: ["8082:8000"]
+
+  tool-gateway:
+    <<: *app
+    command: uvicorn oncall.tool_gateway.main:app --host 0.0.0.0 --port 8000
+    ports: ["8083:8000"]
+
+  knowledge:
+    <<: *app
+    command: uvicorn oncall.knowledge.main:app --host 0.0.0.0 --port 8000
+    ports: ["8084:8000"]
+
+  # ------------------------------------------------------------ agents (one container each)
+  agent-triage:
+    <<: *agent
+    command: python -m oncall.agents.runner triage
+
+  agent-log-analysis:
+    <<: *agent
+    command: python -m oncall.agents.runner log_analysis
+    deploy:
+      replicas: 2   # the queue group shares tasks across replicas
+
+  agent-metric-analysis:
+    <<: *agent
+    command: python -m oncall.agents.runner metric_analysis
+
+  agent-deploy-analysis:
+    <<: *agent
+    command: python -m oncall.agents.runner deploy_analysis
+
+  agent-root-cause:
+    <<: *agent
+    command: python -m oncall.agents.runner root_cause
+
+  agent-remediation:
+    <<: *agent
+    command: python -m oncall.agents.runner remediation
+
+  agent-postmortem:
+    <<: *agent
+    command: python -m oncall.agents.runner postmortem
+
+  # ------------------------------------------------------------ test target
+  demo-app:
+    <<: *app
+    command: uvicorn oncall.demo_app.main:app --host 0.0.0.0 --port 8000
+    ports: ["8090:8000"]
+    depends_on:
+      loki: { condition: service_started }
+
+volumes:
+  pgdata:
